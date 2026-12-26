@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clean Plate</title>
+<meta name="claude:search" content="Clean Plate is a video clean-up tool. It finds watermarks, logos, captions, timestamps and labels in a video by itself, or a person marks them with a box or brush, then previews the result and saves the cleaned video with its sound, in sizes from 144p to 4K. White light-table look with ruby red marks. Also known as a watermark remover, logo remover or video inpainting tool.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141113);--ink:light-dark(#1b1518,#f6eff1);--soft:light-dark(#6d5f65,#b3a3a9);--line:light-dark(#e2d8db,#3a2f33);--ruby:light-dark(#c40f36,#ff4f70);--on:light-dark(#fff,#1d0309);--tint:light-dark(#fdeef1,#2b161c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:8px;background:none;font-weight:600;cursor:pointer}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+button.go{background:var(--ruby);border-color:var(--ruby);color:var(--on)}button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--ruby);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#start{min-height:100vh;display:grid;grid-template-rows:1fr auto}
+#drop{background:#c40f36;color:#fff;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(20px,4vw,56px);align-items:center;padding:clamp(24px,5vw,72px)}
+#drop h1{font-size:clamp(36px,5.4vw,60px);line-height:1.02;letter-spacing:-.025em;font-weight:700}
+#drop p{margin:16px 0 26px;font-size:18px;max-width:34ch}
+#drop.over{background:#99092a}
+#drop .btns{display:flex;flex-wrap:wrap;gap:10px}#drop button{border-color:#fff}#pick{background:#fff;color:#a50a2c}#drop button:focus-visible{outline-color:#fff}
+#drop small{display:block;margin-top:16px;font-size:14px}
+#hero{width:100%;height:auto;display:block;border-radius:6px;box-shadow:0 18px 0 -8px #8d0726}
+#how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;padding:24px clamp(24px,5vw,72px)}
+#how b{display:block}#how span{color:var(--soft)}
+@media(max-width:640px){#drop{grid-template-columns:minmax(0,1fr);align-content:center}#hero{order:-1}#how{grid-template-columns:minmax(0,1fr);gap:14px}}
+@media(max-width:640px){
+  #drop{padding:20px 16px 28px;gap:18px;min-height:100svh}
+  #drop h1{font-size:clamp(34px,12vw,48px)}
+  #drop p{margin:12px 0 20px;font-size:16px}
+  #drop .btns{display:grid}
+  #drop .btns button{width:100%}
+  #hero{max-height:38vh;object-fit:contain}
+  #how{padding:18px 16px}
+}
+</style>
+<main id="start">
+  <section id="drop">
+    <div><h1>Clean Plate</h1><p>Finds watermarks, logos, labels and timestamps in your video, and gives it back without them, sound included.</p>
+      <div class="btns"><button id="pick">Open a video</button><button id="demo">Try the sample clip</button></div>
+      <small>Or drop a file here. It stays on your device and is never uploaded.</small><small id="err" role="alert"></small></div>
+    <canvas id="hero" width="960" height="600" role="img" aria-label="A hill scene: the left half is covered by a watermark and a red label, the right half is clean"></canvas>
+  </section>
+  <section id="how"><div><b>Find it</b><span>Marks are found for you. Add or fix any by hand.</span></div><div><b>Check it</b><span>Preview any frame before you commit.</span></div><div><b>Save it</b><span>Use it on videos you own or may edit.</span></div></section>
+</main>
+<input type="file" id="file" accept="video/*,.mkv,.mov,.mp4,.webm" hidden>
+
+<style>
+#app{display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:100vh;grid-template-rows:auto 1fr}
+header{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:8px 16px;border-bottom:1.5px solid var(--line)}
+header h2{font-size:19px;letter-spacing:-.01em}#name{color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#work{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+#tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#tools label{display:flex;align-items:center;gap:8px;font-size:15px}
+#stage{position:relative;background:#0d0b0c;border-radius:6px;overflow:hidden;align-self:center;max-width:100%}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}#draw{touch-action:none;cursor:crosshair}
+#busy{position:absolute;left:12px;bottom:12px;background:#0d0b0c;color:#fff;padding:6px 12px;border-radius:6px;font-size:15px}
+#bar{display:flex;gap:10px;align-items:center}#clock{font-variant-numeric:tabular-nums;font-size:15px;white-space:nowrap}
+#track{flex:1;position:relative;padding-bottom:4px}input[type=range]{width:100%;accent-color:var(--ruby);height:32px;margin:0;display:block}
+#spans{display:grid;gap:3px}#spans i{display:block;height:5px;border-radius:3px;background:var(--ruby);opacity:.45}#spans i.sel{opacity:1}
+aside{border-left:1.5px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:14px}
+aside h3{margin:0;font-size:17px}.hint{color:var(--soft);font-size:15px}
+#find{display:grid;gap:8px;border-bottom:1.5px solid var(--line);padding-bottom:14px}#find .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#find button{padding:0 4px;font-size:15px}#find label{display:flex;gap:10px;align-items:center;min-height:32px;font-size:15px}#find input{width:20px;height:20px;accent-color:var(--ruby);flex:none}
+#list{display:grid;gap:10px}.mk{border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;display:grid;gap:10px;cursor:pointer}.mk.sel{border-color:var(--ruby);background:var(--tint)}
+.mk .top{display:flex;justify-content:space-between;align-items:center;gap:8px}.mk button{min-height:44px;padding:0 10px;font-size:15px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.time{display:grid;grid-template-columns:1fr 1fr;gap:6px}.time label{font-size:14px;color:var(--soft)}.time input{display:block;width:100%;height:44px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px;font-size:16px}
+#out{margin-top:auto;display:grid;gap:10px;position:sticky;bottom:0;background:var(--bg);padding-block:10px}
+select{height:44px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;width:100%;font-size:16px}
+#sizes{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#sizes legend{padding:0 0 8px;font-weight:600}#sizes button{padding:0 4px;font-size:15px}
+progress{width:100%;height:10px;accent-color:var(--ruby)}#msg{font-size:15px}
+@media(max-width:820px){#app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}aside{border-left:0;border-top:1.5px solid var(--line)}#app{min-height:0}#out{position:static}}
+@media(max-width:820px){
+  header{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 10px;gap:8px}
+  header h2{font-size:17px}
+  header #other{flex:none;padding:0 10px}
+  #work{padding:10px;gap:8px}
+  #tools{gap:6px}
+  #tools button{padding:0 10px}
+  #sizeL{margin-left:auto}
+  #bar{gap:6px}
+  #clock{font-size:13px}
+  aside{padding:14px 10px max(14px,env(safe-area-inset-bottom))}
+  #find .row{gap:6px}
+  #find button{min-width:0}
+  #sizes{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #out{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+}
+@media(max-width:480px){
+  header h2{display:none}
+  #name{font-size:14px}
+  #tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #tools button{width:100%;padding:0 6px;font-size:14px}
+  #tools label{grid-column:1/-1;width:100%;margin:0}
+  #tools #size{width:100%!important}
+  #bar{flex-wrap:wrap}
+  #play{min-width:68px}
+  #track{min-width:160px}
+  #clock{margin-left:auto}
+  #find .row{grid-template-columns:minmax(0,1fr)}
+  #find button{width:100%}
+  #sizes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .seg,.time{grid-template-columns:minmax(0,1fr)}
+  .mk .top{align-items:flex-start}
+  .mk .top button{flex:none}
+  #out button{width:100%}
+  #busy{left:8px;bottom:8px;max-width:calc(100% - 16px)}
+}
+@media(max-height:560px) and (orientation:landscape){
+  #work{padding:8px}
+  #stage{max-height:70vh}
+  #tools button{min-height:40px}
+  header{padding-block:6px}
+}
+</style>
+<main id="app" hidden>
+  <header><h2>Clean Plate</h2><span id="name"></span><button id="other">Open another</button></header>
+  <section id="work">
+    <div id="tools">
+      <button id="tBox" aria-pressed="true">Box</button><button id="tBrush" aria-pressed="false">Brush</button>
+      <label id="sizeL" hidden>Size <input type="range" id="size" min="4" max="60" value="18" style="width:110px"></label>
+      <button id="undo" disabled>Undo</button>
+      <button id="peek" disabled>Preview this frame</button>
+      <button id="vOrig" hidden aria-pressed="false">Original</button><button id="vClean" hidden aria-pressed="true">Cleaned</button>
+    </div>
+    <div id="stage"><video id="vid" playsinline preload="auto"></video><video id="res" playsinline hidden></video><canvas id="shot" hidden></canvas><canvas id="draw" aria-label="Drag here to mark what to remove"></canvas><div id="busy" role="status" hidden></div></div>
+    <div id="bar"><button id="play">Play</button><div id="track"><input type="range" id="seek" min="0" max="1" step="0.001" value="0" aria-label="Position in the video"><div id="spans"></div></div><span id="clock"></span></div>
+  </section>
+  <aside>
+    <section id="find"><h3>Find automatically</h3>
+      <div class="row"><button data-find="watermark">Watermarks</button><button data-find="label">Labels</button><button data-find="all">Everything</button></div>
+      <label><input type="checkbox" id="auto"> Remove them right after finding</label><p class="hint" id="fmsg" role="status" hidden></p><progress id="fprog" max="1" value="0" hidden aria-label="Search progress"></progress></section>
+    <h3>What to remove</h3><p class="hint" id="empty">Nothing marked yet. Search above, or drag a box over it in the picture. Keep it snug: the less you cover, the better the result.</p>
+    <div id="list"></div>
+    <div id="out">
+      <label class="hint" for="fill" id="fillL">Fill for parts no frame reveals</label>
+      <select id="fill"><option value="auto">Match the texture around it</option><option value="smooth">Soft blend of nearby colours</option></select>
+      <fieldset id="sizes" hidden><legend>Download size</legend></fieldset><p class="hint" id="sizeInfo" hidden></p>
+      <p id="msg" role="status"></p><progress id="prog" max="1" value="0" hidden aria-label="Progress"></progress>
+      <button class="go" id="run" disabled>Remove from video</button><button id="stop" hidden>Cancel</button><button class="go" id="save" hidden>Save video</button><button id="edit" hidden>Change the marks</button>
+    </div>
+  </aside>
+</main>
+
+<script src="mediabunny.min.js"></script><script src="engine.js"></script><script src="detect.js"></script>
+<script>{
+const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; }, press = (id, on) => $(id).setAttribute('aria-pressed', on);
+const fmt = t => `${(t / 60) | 0}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+let src = null, file = null, marks = [], sel = -1, tool = 'box', past = [], drag = null, job = null, result = null, view = 'marks', nextId = 1, token = 0;
+const vid = $('vid'), res = $('res'), ov = $('draw'), g = ov.getContext('2d');
+
+// The sample scene: also the picture on the first screen.
+function scene(c, t, W, H, cover) {
+  const s = W / 640, r = (n) => { const v = Math.sin(n * 127.1) * 43758.5; return v - Math.floor(v); }, pan = t * 55;
+  c.save(); c.scale(s, s); const h = H / s; let k = c.createLinearGradient(0, 0, 0, h); k.addColorStop(0, '#8fc6e8'); k.addColorStop(1, '#fbe3c4'); c.fillStyle = k; c.fillRect(0, 0, 640, h);
+  c.fillStyle = '#fff4d8'; c.beginPath(); c.arc(520 - pan * .05, h * .2, 30, 0, 7); c.fill();
+  [['#7c9fb4', .42, 46, 210, .98], ['#4f7f7a', .56, 38, 160, .99], ['#2f5f4c', .72, 26, 120, 1]].forEach(([col, y, a, w, f], l) => {
+    c.fillStyle = col; c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= 648; x += 6) { const X = x + pan * f; c.lineTo(x, h * y + Math.sin(X / w * 3 + l * 2) * a * .5 + Math.sin(X / w * 1.3 + l) * a * .6); } c.lineTo(640, h); c.fill();
+    for (let i = Math.floor(pan * f / 34) - 1; i < (pan * f + 700) / 34; i++) { const X = i * 34 + r(i + l * 50) * 26, x = X - pan * f, b = h * y + Math.sin(X / w * 3 + l * 2) * a * .5 + Math.sin(X / w * 1.3 + l) * a * .6, z = (10 + 14 * r(i * 3 + l)) * (1 + l * .55);
+      c.fillStyle = ['#64889c', '#3c6a62', r(i) > .8 ? '#b5522f' : '#1f4a38'][l]; c.beginPath(); c.moveTo(x, b - z * 1.7); c.lineTo(x + z * .5, b + 4); c.lineTo(x - z * .5, b + 4); c.fill(); }
+  });
+  if (cover) { c.globalAlpha = .62; c.fillStyle = '#fff'; c.font = '700 46px "Schibsted Grotesk",sans-serif'; c.textAlign = 'center'; c.fillText('SAMPLE', 190, h * .56); c.globalAlpha = 1; c.fillStyle = '#c40f36'; c.fillRect(26, h - 62, 168, 38); c.fillStyle = '#fff'; c.font = '700 20px "Schibsted Grotesk",sans-serif'; c.fillText('LABEL HERE', 110, h - 36); }
+  c.restore();
+}
+function hero() { const c = $('hero').getContext('2d'); scene(c, 1, 960, 600, true); c.save(); c.beginPath(); c.rect(480, 0, 480, 600); c.clip(); scene(c, 1, 960, 600, false); c.restore();
+  c.fillStyle = '#fff'; c.fillRect(477, 0, 6, 600); }
+hero(); document.fonts?.ready.then(hero);
+async function sample() {
+  const M = Mediabunny, W = 640, H = 360, c = new OffscreenCanvas(W, H), x = c.getContext('2d'), q = new M.Quality({ bitrate: 3e6 });
+  const codec = await M.getFirstEncodableVideoCodec(['avc', 'vp9', 'vp8'], { width: W, height: H }), out = new M.Output({ format: new M.Mp4OutputFormat(), target: new M.BufferTarget() });
+  const v = new M.CanvasSource(c, { codec, quality: q }); out.addVideoTrack(v, { frameRate: 30 }); await out.start();
+  for (let i = 0; i < 120; i++) { scene(x, i / 30, W, H, true); await v.add(i / 30, 1 / 30); }
+  await out.finalize(); return new File([out.target.buffer], 'sample clip.mp4', { type: 'video/mp4' });
+}
+
+// ---------- opening ----------
+const why = e => ({ 'no-video': 'That file has no video in it.', codec: 'This browser can’t read that video’s format. Try Chrome or Edge, or convert it to MP4 (H.264) first.' })[e?.message] || 'That file couldn’t be opened. Try an MP4, MOV, WebM or MKV video.';
+async function open(f, preset) {
+  const my = ++token; $('err').textContent = '';
+  if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined') { $('err').textContent = 'This browser is too old for video editing. Use a current Chrome, Edge or Safari.'; return; }
+  try {
+    const s = await Engine.open(f); if (my !== token) return;
+    if (job) { job.cancel(); job = null; }
+    src?.input.dispose?.(); src = s; file = f; marks = preset || []; marks.forEach(m => { m.id = nextId++; m.to = s.duration; }); sel = marks.length - 1; past = []; hunt++; hunting = false; fsay(''); show('fprog', false); dropResult();
+    URL.revokeObjectURL(vid.src); vid.src = URL.createObjectURL(f); $('name').textContent = f.name; $('seek').max = s.duration;
+    show('start', false); show('app', true); fit(); setView('marks'); $('msg').textContent = ''; draw(); list();
+    for (const m of marks) if (m.tight) trace(m);
+    search('all', false);
+  } catch (e) { console.warn(e); if (!src) $('err').textContent = why(e); else $('msg').textContent = why(e); }
+}
+$('pick').onclick = $('other').onclick = () => $('file').click();
+$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) open(f); };
+$('demo').onclick = async e => { const b = e.target; b.disabled = true; b.textContent = 'Making the clip…'; try { await open(await sample()); } catch (x) { console.warn(x); $('err').textContent = 'The sample couldn’t be made in this browser. Open a video of your own instead.'; } b.disabled = false; b.textContent = 'Try the sample clip'; };
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); }); addEventListener('dragleave', () => $('drop').classList.remove('over'));
+addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); const f = e.dataTransfer.files[0]; if (f && !job) open(f); });
+function fit() {
+  if (!src) return;
+  const workPadding = innerWidth <= 820 ? 20 : 32;
+  const w = $('work').clientWidth - workPadding;
+  const tall = innerWidth > 820
+    ? innerHeight - 230
+    : innerWidth <= 480
+      ? innerHeight * .42
+      : innerHeight * .55;
+  const k = Math.min(w / src.W, Math.max(160, tall) / src.H);
+  $('stage').style.width = Math.round(src.W * k) + 'px'; $('stage').style.height = Math.round(src.H * k) + 'px';
+  const d = Math.min(2, devicePixelRatio || 1); ov.width = Math.round(src.W * k * d); ov.height = Math.round(src.H * k * d); draw();
+}
+addEventListener('resize', fit);
+
+// ---------- marks ----------
+function box(x, y, w, h, tight = false) { return { shape: 'box', x, y, w, h, from: 0, to: src?.duration || 0, tight, mask: null }; }
+const copy = () => marks.map(m => ({ ...m, strokes: m.strokes?.map(s => ({ r: s.r, pts: s.pts.slice() })) }));
+const keep = () => { past.push({ marks: copy(), sel }); if (past.length > 50) past.shift(); };
+function changed(m) { if (m) { m.mask = null; m.note = ''; if (m.tight) trace(m); } setView('marks'); draw(); list(); }
+$('undo').onclick = () => { const p = past.pop(); if (!p) return; marks = p.marks; sel = p.sel; for (const m of marks) if (m.tight && !m.mask) trace(m); setView('marks'); draw(); list(); };
+async function trace(m) { // find just the lettering inside a mark
+  const s = src, key = m.key = JSON.stringify([m.x, m.y, m.w, m.h, m.from, m.to, m.strokes]); m.busy = true; list();
+  let k = null; try { k = await Engine.findShape(s.sink, m, s.W, s.H); } catch (e) { console.warn(e); }
+  if (m.key !== key || s !== src) return; m.busy = false; m.mask = k; m.note = k ? '' : 'The lettering couldn’t be traced cleanly, so the whole area will be replaced.'; draw(); list();
+}
+const tint = () => { const p = document.createElement('canvas'); p.width = p.height = 1; const c = p.getContext('2d'); c.fillStyle = '#e8133f'; c.fillRect(0, 0, 1, 1); return c.getImageData(0, 0, 1, 1).data; };
+const RGB = tint(), maskArt = new WeakMap();
+function art(M) { let c = maskArt.get(M); if (!c) { c = new OffscreenCanvas(M.w, M.h); const x = c.getContext('2d'), d = x.createImageData(M.w, M.h); M.d.forEach((v, i) => { if (v) { d.data.set([RGB[0], RGB[1], RGB[2], 150], 4 * i); } }); x.putImageData(d, 0, 0); maskArt.set(M, c); } return c; }
+function draw() {
+  const W = ov.width, H = ov.height; g.clearRect(0, 0, W, H); if (!src || view !== 'marks') return; const t = vid.currentTime, u = W / $('stage').clientWidth;
+  marks.forEach((m, i) => {
+    const on = t >= m.from - .02 && t <= m.to + .02; if (!on && i !== sel) return;
+    g.save(); g.globalAlpha = on ? 1 : .35;
+    if (m.tight && m.mask) { const M = m.mask, k = W / src.W; g.drawImage(art(M), M.x * k, M.y * k, M.w * k, M.h * k); }
+    else { const c = new OffscreenCanvas(W, H), x = c.getContext('2d'); x.fillStyle = x.strokeStyle = 'rgb(232 19 63)'; Engine.drawMark(x, m, W, H); g.globalAlpha *= .45; g.drawImage(c, 0, 0); g.globalAlpha = on ? 1 : .35; }
+    g.lineWidth = (i === sel ? 2.5 : 1.5) * u; g.strokeStyle = '#fff'; if (m.shape === 'brush') g.setLineDash([5 * u, 5 * u]);
+    if (m.shape === 'box' || i === sel) g.strokeRect(m.x * W, m.y * H, m.w * W, m.h * H);
+    if (i === sel && m.shape === 'box') { g.fillStyle = '#fff'; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { g.beginPath(); g.arc((m.x + a * m.w) * W, (m.y + b * m.h) * H, 6 * u, 0, 7); g.fill(); } }
+    g.restore();
+  });
+}
+const pos = e => { const r = ov.getBoundingClientRect(); return [Engine.clamp((e.clientX - r.left) / r.width, 0, 1), Engine.clamp((e.clientY - r.top) / r.height, 0, 1), r]; };
+const bounds = m => { let a = 1, b = 1, c = 0, d = 0; for (const s of m.strokes) for (let i = 0; i < s.pts.length; i += 2) { const rx = s.r, ry = s.r * src.W / src.H; a = Math.min(a, s.pts[i] - rx); c = Math.max(c, s.pts[i] + rx); b = Math.min(b, s.pts[i + 1] - ry); d = Math.max(d, s.pts[i + 1] + ry); } a = Math.max(0, a); b = Math.max(0, b); m.x = a; m.y = b; m.w = Math.min(1, c) - a; m.h = Math.min(1, d) - b; };
+ov.onpointerdown = e => {
+  if (job || view !== 'marks' || e.button) return; const [x, y, r] = pos(e); vid.pause(); ov.setPointerCapture(e.pointerId);
+  if (tool === 'brush') { keep(); let m = marks[sel]; if (m?.shape !== 'brush') { m = { ...box(0, 0, 0, 0), id: nextId++, shape: 'brush', strokes: [] }; marks.push(m); sel = marks.length - 1; } m.mask = null; m.strokes.push({ r: $('size').value / r.width, pts: [x, y] }); bounds(m); drag = { kind: 'brush', m }; draw(); return; }
+  const m = marks[sel], near = (a, b) => Math.hypot((a - x) * r.width, (b - y) * r.height) < (e.pointerType === 'touch' ? 24 : 12);
+  if (m?.shape === 'box') for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (near(m.x + a * m.w, m.y + b * m.h)) { keep(); drag = { kind: 'size', m, ax: m.x + (1 - a) * m.w, ay: m.y + (1 - b) * m.h }; return; }
+  for (let i = marks.length - 1; i >= 0; i--) { const k = marks[i]; if (x > k.x && x < k.x + k.w && y > k.y && y < k.y + k.h && vid.currentTime >= k.from - .02 && vid.currentTime <= k.to + .02) { sel = i; list(); draw(); if (k.shape === 'box') drag = { kind: 'move', m: k, dx: x - k.x, dy: y - k.y, moved: false }; return; } }
+  keep(); const n = { ...box(x, y, 0, 0), id: nextId++ }; marks.push(n); sel = marks.length - 1; drag = { kind: 'size', m: n, ax: x, ay: y, fresh: true }; draw();
+};
+ov.onpointermove = e => {
+  if (!drag) return; const [x, y] = pos(e), m = drag.m;
+  if (drag.kind === 'brush') { m.strokes[m.strokes.length - 1].pts.push(x, y); bounds(m); }
+  else if (drag.kind === 'size') { m.mask = null; m.x = Math.min(x, drag.ax); m.y = Math.min(y, drag.ay); m.w = Math.abs(x - drag.ax); m.h = Math.abs(y - drag.ay); }
+  else { if (!drag.moved) { if (Math.hypot(x - drag.dx - m.x, y - drag.dy - m.y) < .004) return; keep(); drag.moved = true; m.mask = null; } m.x = Engine.clamp(x - drag.dx, 0, 1 - m.w); m.y = Engine.clamp(y - drag.dy, 0, 1 - m.h); }
+  draw();
+};
+ov.onpointerup = ov.onpointercancel = () => {
+  if (!drag) return; const d = drag; drag = null;
+  if (d.kind === 'size' && (d.m.w * src.W < 6 || d.m.h * src.H < 6)) { const p = past.pop(); marks = p.marks; sel = d.fresh ? -1 : p.sel; draw(); list(); return; }
+  if (d.kind === 'move' && !d.moved) return; changed(d.m);
+};
+function list() {
+  show('empty', !marks.length); const L = $('list'); L.textContent = '';
+  const el = (tag, o = {}, ...kids) => { const n = Object.assign(document.createElement(tag), o); n.append(...kids); return n; };
+  marks.forEach((m, i) => {
+    const b = (text, on, f) => { const n = el('button', { textContent: text, disabled: !!(job || result), onclick: e => { e.stopPropagation(); sel = i; f(); } }); if (on !== null) n.setAttribute('aria-pressed', on); return n; };
+    const time = (label, k) => { const n = el('input', { type: 'number', id: `${k}-${m.id}`, min: 0, max: src.duration.toFixed(1), step: .1, value: m[k].toFixed(1), disabled: !!(job || result), onclick: e => e.stopPropagation(), onchange: e => { keep(); sel = i; let v = Engine.clamp(+e.target.value || 0, 0, src.duration); if (v >= +src.duration.toFixed(1)) v = src.duration; m[k] = k === 'from' ? Math.min(v, m.to - .05) : Math.max(v, m.from + .05); changed(m); } }); return el('div', {}, el('label', { textContent: label, htmlFor: n.id }), n); };
+    const row = el('div', { className: 'mk' + (i === sel ? ' sel' : ''), onclick: () => { if (sel === i) return; sel = i; draw(); list(); } },
+      el('div', { className: 'top' }, el('b', { textContent: `${{ watermark: 'Watermark', label: 'Label' }[m.kind] || 'Mark'} ${i + 1}` }), b('Delete', null, () => { keep(); marks.splice(i, 1); sel = marks.length - 1; changed(); })));
+    if (i === sel) {
+      row.append(el('div', { className: 'seg' }, b('Whole area', !m.tight, () => { keep(); m.tight = false; m.busy = false; m.key = ''; m.note = ''; changed(); }), b('Lettering only', m.tight, () => { keep(); m.tight = true; changed(m); })),
+        el('p', { className: 'hint', textContent: m.busy ? 'Tracing the lettering…' : m.note || (m.tight ? 'Only the red shape is replaced. Best for see-through text and logos.' : 'Everything in the area is replaced. Best for solid labels.') }),
+        el('div', { className: 'time' }, time('Shows from (s)', 'from'), time('until (s)', 'to')),
+        el('div', { className: 'seg' }, b('Starts here', null, () => { keep(); m.from = Math.min(vid.currentTime, m.to - .05); changed(m); }), b('Ends here', null, () => { keep(); m.to = Math.max(vid.currentTime, m.from + .05); changed(m); })));
+    }
+    L.append(row);
+  });
+  $('spans').replaceChildren(...marks.map((m, i) => { const n = el('i', { className: i === sel ? 'sel' : '' }); n.style.marginLeft = 100 * m.from / src.duration + '%'; n.style.width = Math.max(1, 100 * (m.to - m.from) / src.duration) + '%'; return n; }));
+  const wait = marks.some(m => m.tight && m.busy); $('undo').disabled = !past.length || !!job; $('run').disabled = $('peek').disabled = !marks.length || !!job || wait || hunting; for (const b of document.querySelectorAll('[data-find]')) b.disabled = !!job || !!result || hunting; $('auto').disabled = !!job || !!result;
+}
+const setTool = t => { tool = t; press('tBox', t === 'box'); press('tBrush', t === 'brush'); show('sizeL', t === 'brush'); setView('marks'); draw(); };
+$('tBox').onclick = () => setTool('box'); $('tBrush').onclick = () => { if (marks[sel]?.shape !== 'brush') sel = -1; setTool('brush'); list(); };
+
+// ---------- finding marks automatically ----------
+let hunt = 0; const fsay = t => { $('fmsg').textContent = t; show('fmsg', !!t); };
+async function search(kind, go) {
+  if (!src || job || result) return; const my = ++hunt, s = src, what = { watermark: 'watermarks', label: 'labels', all: 'watermarks and labels' }[kind];
+  fsay(`Looking for ${what}…`); show('fprog', true); $('fprog').value = 0; list();
+  try {
+    const got = await Detector.find(s, kind, p => { if (my === hunt) $('fprog').value = p; }); if (my !== hunt || s !== src || job || result) return;
+    if (marks.length || got.length) keep(); marks = marks.filter(m => !m.auto); // a new search replaces what the last one found; marks made by hand stay
+    const fresh = got.filter(g => !marks.some(m => Math.min(m.x + m.w, g.x + g.w) - Math.max(m.x, g.x) > .6 * g.w && Math.min(m.y + m.h, g.y + g.h) - Math.max(m.y, g.y) > .6 * g.h && m.from < g.to && m.to > g.from))
+      .map(g => ({ ...box(g.x, g.y, g.w, g.h, !g.solid), from: g.from, to: g.to, kind: g.kind, auto: true, id: nextId++ }));
+    marks.push(...fresh); sel = marks.length ? Math.max(0, marks.length - fresh.length) : -1; show('fprog', false);
+    if (fresh.length && (vid.currentTime < marks[sel].from || vid.currentTime > marks[sel].to)) vid.currentTime = (marks[sel].from + marks[sel].to) / 2;
+    const c = k => fresh.filter(m => m.kind === k).length, say = (n, w) => n ? `${n} ${w}${n > 1 ? 's' : ''}` : '';
+    fsay(fresh.length ? `Found ${[say(c('watermark'), 'watermark'), say(c('label'), 'label')].filter(Boolean).join(' and ')}.` + (go ? '' : ' Check them below; delete any that are part of the scene.') : got.length ? 'Nothing new found.' : `No ${what} found. Drag a box over anything it missed.`);
+    setView('marks'); draw(); list(); await Promise.all(fresh.filter(m => m.tight).map(trace)); if (go && fresh.length && my === hunt && s === src && !job) { hunting = false; list(); $('run').click(); }
+  } catch (e) { if (my !== hunt) return; console.warn(e); fsay('The search didn’t work in this browser. Drag a box over the mark instead.'); }
+  finally { if (my === hunt) { hunt++; hunting = false; show('fprog', false); list(); } }
+}
+let hunting = false; for (const b of document.querySelectorAll('[data-find]')) b.onclick = () => { hunting = true; search(b.dataset.find, $('auto').checked); };
+
+// ---------- viewing ----------
+function setView(v) { // marks | frame | original | cleaned
+  view = v; const done = !!result; show('shot', v === 'frame'); show('res', v === 'cleaned'); show('vOrig', done); show('vClean', done); press('vOrig', v !== 'cleaned'); press('vClean', v === 'cleaned');
+  $('peek').textContent = v === 'frame' ? 'Back to marks' : 'Preview this frame'; ov.style.pointerEvents = v === 'marks' ? '' : 'none'; draw();
+}
+const player = () => view === 'cleaned' ? res : vid;
+$('vOrig').onclick = () => { const p = !res.paused; res.pause(); vid.currentTime = res.currentTime; setView('original'); if (p) vid.play(); };
+$('vClean').onclick = () => { const p = !vid.paused; vid.pause(); res.currentTime = vid.currentTime; setView('cleaned'); if (p) res.play(); };
+$('play').onclick = () => { if (view === 'frame') setView('marks'); const p = player(); p.paused ? p.play().catch(() => { }) : p.pause(); };
+$('seek').oninput = e => { if (view === 'frame') setView('marks'); player().pause(); player().currentTime = +e.target.value; };
+const tick = () => { if (src) { const p = player(); $('seek').value = p.currentTime; $('clock').textContent = `${fmt(p.currentTime)} / ${fmt(src.duration)}`; $('play').textContent = p.paused ? 'Play' : 'Pause'; } };
+for (const v of [vid, res]) for (const n of ['timeupdate', 'seeked', 'play', 'pause', 'loadeddata', 'ended']) v.addEventListener(n, () => { tick(); draw(); });
+vid.onerror = () => { if (src) $('msg').textContent = 'This browser can’t play the original on screen, but “Preview this frame” and “Remove from video” still work.'; };
+let raf = 0; (function loop() { raf = requestAnimationFrame(loop); if (src && !player().paused) { tick(); if (view === 'marks') draw(); } })();
+$('peek').onclick = async () => {
+  if (view === 'frame') return setView('marks'); vid.pause(); const my = ++token, s = src; $('busy').textContent = 'Cleaning this frame…'; show('busy', true); $('peek').disabled = true;
+  try { const f = await Engine.frame(s, marks, Math.max(0, vid.currentTime), { fill: $('fill').value }); if (my === token && f) { const c = $('shot'); c.width = s.W; c.height = s.H; c.getContext('2d').drawImage(f.canvas, 0, 0); setView('frame'); } }
+  catch (e) { console.warn(e); $('msg').textContent = 'That frame couldn’t be previewed. Try another moment.'; }
+  show('busy', false); list();
+};
+$('fill').onchange = () => { if (view === 'frame') setView('marks'); };
+
+// ---------- export ----------
+const SIZES = [[0, 'Original'], [144, '144p'], [360, '360p'], [480, '480p'], [720, '720p'], [1080, '1080p'], [1440, '2K'], [2160, '4K']]; let size = 0;
+$('sizes').append(...SIZES.map(([p, name]) => { const b = document.createElement('button'); b.id = 'p' + p; b.textContent = name; b.onclick = () => { size = p; $('msg').textContent = ''; sizes(); }; return b; }));
+function doneUI(on) { for (const i of ['sizes', 'sizeInfo', 'save', 'edit']) show(i, on); show('fill', !on); show('fillL', !on); }
+const mb = b => b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + ' KB' : (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + ' MB';
+function sizes() { // the picker and the line under it
+  if (!result) return; const W = src.W & ~1, H = src.H & ~1, short = Math.min(W, H), ready = result.files[size] || (size === short && result.blob), d = size ? Engine.sizeFor(W, H, size) : { w: W, h: H };
+  for (const [p] of SIZES) { press('p' + p, p === size); $('p' + p).disabled = !!job; } $('save').disabled = $('edit').disabled = !!job;
+  $('sizeInfo').textContent = `${d.w} × ${d.h}, ` + (ready ? mb(ready.size) : 'about ' + mb((Engine.rateFor(size, result.fps) + 128e3) / 8 * src.duration)) + '.' + (size > short ? ' Larger than your video, so the file grows but the picture gets no sharper.' : '');
+}
+async function sized() { // the file in the chosen size, made once and then kept
+  const r = result, p = size, short = Math.min(src.W & ~1, src.H & ~1); if (r.files[p]) return r.files[p]; if (p === short) return r.files[p] = r.blob;
+  let stopped = false; job = { cancel() { stopped = true; } }; show('stop', true); show('prog', true); $('prog').value = 0; const name = SIZES.find(s => s[0] === p)[1]; $('msg').textContent = `Making the ${name} video…`; sizes();
+  try {
+    const e = await Engine.resize(r.blob, p, v => { if (r === result && !stopped) { $('prog').value = v; $('msg').textContent = `Making the ${name} video… ${Math.round(v * 100)}%`; } });
+    if (stopped) { e.done.catch(() => { }); await e.cancel(); throw 0; } job = { cancel() { stopped = true; e.cancel(); } }; const b = await e.done; if (r !== result) return null; return r.files[p] = b;
+  } catch (x) { if (r === result) { if (!stopped) console.warn(x); $('msg').textContent = stopped ? 'Cancelled. The cleaned video is still here.' : x?.message === 'size' ? `This browser can’t make ${name} videos. Pick a smaller size.` : `The ${name} video couldn’t be made. Pick a smaller size, or close other tabs and try again.`; } return null; }
+  finally { if (r === result) { job = null; show('stop', false); show('prog', false); sizes(); } }
+}
+function dropResult() { if (result) URL.revokeObjectURL(result.url); result = null; res.removeAttribute('src'); doneUI(false); show('run', true); show('tools', true); for (const i of ['tBox', 'tBrush', 'undo', 'peek']) show(i, true); $('list').style.display = ''; }
+$('edit').onclick = () => { res.pause(); vid.currentTime = res.currentTime; dropResult(); $('msg').textContent = ''; setView('marks'); list(); };
+$('run').onclick = async () => {
+  hunt++; hunting = false; show('fprog', false); if (/^Looking/.test($('fmsg').textContent)) fsay(''); vid.pause(); setView('marks'); const s = src, t0 = performance.now(), msg = $('msg'); let stopped = false; job = { cancel() { stopped = true; } };
+  show('run', false); show('stop', true); show('prog', true); $('prog').value = 0; msg.textContent = 'Starting…'; list();
+  try {
+    const e = await Engine.exportVideo(s, copy(), { fill: $('fill').value }, p => { $('prog').value = p; const el = (performance.now() - t0) / 1000, left = el / Math.max(p, .001) * (1 - p); msg.textContent = `${Math.round(p * 100)}% done` + (el > 3 && p > .02 ? `, about ${left > 90 ? Math.round(left / 60) + ' min' : Math.ceil(left) + ' s'} left` : ''); });
+    if (stopped) { e.done.catch(() => { }); await e.cancel(); throw 0; } job = { cancel() { stopped = true; e.cancel(); } }; const r = await e.done; if (s !== src) return;
+    result = { ...r, url: URL.createObjectURL(r.blob), name: file.name.replace(/\.[^.]*$/, '') + ' clean', files: { 0: r.blob } }; size = 0; res.src = result.url; res.currentTime = vid.currentTime;
+    for (const i of ['tBox', 'tBrush', 'undo', 'peek', 'sizeL']) show(i, false); doneUI(true); setView('cleaned');
+    msg.textContent = 'Done. Pick a size and save; you can save as many sizes as you like.' + (r.lostAudio ? ' The sound was in a format this browser couldn’t copy, so it is missing.' : '');
+  } catch (x) { if (s !== src) return; if (!stopped) console.warn(x); msg.textContent = stopped ? 'Cancelled. Your marks are still here.' : 'The video couldn’t be finished. Close other tabs and try again, or use a shorter clip.'; show('run', true); }
+  finally { if (s === src) { job = null; show('stop', false); show('prog', false); if (result) { show('run', false); sizes(); } list(); } }
+};
+$('stop').onclick = () => { $('msg').textContent = 'Stopping…'; job?.cancel(); };
+let dl; if (self.claude?.use) dl = claude.use('downloads').catch(() => null);
+$('save').onclick = async () => {
+  const blob = await sized(); if (!blob) return; const r = result, filename = r.name + (size ? ' ' + SIZES.find(s => s[0] === size)[1] : '') + '.' + r.ext;
+  if (!dl) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); $('msg').textContent = `Saved ${filename}`; return; }
+  const d = await dl; if (!d) { $('msg').textContent = 'Saving isn’t available in this view. Open this page on claude.ai in a browser and try there.'; return; }
+  try { await d.save({ filename, data: blob }); $('msg').textContent = `Saved ${filename}`; }
+  catch (e) { $('msg').textContent = e?.code === 'declined' ? 'Not saved. Press Save when you’re ready.' : e?.code === 'rate_limited' ? 'A save prompt is already open. Answer it, or wait a moment and try again.' : e?.code === 'host_unavailable' ? 'This app can’t save files. Open this page in a browser on a computer to save the video.' : 'Saving didn’t work. Try again.'; }
+};
+addEventListener('keydown', e => {
+  if (!src || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); if (!result && !job) $('undo').click(); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && marks[sel] && !job && !result) { keep(); marks.splice(sel, 1); sel = marks.length - 1; changed(); }
+  else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('play').click(); }
+});
+}</script>
+</body></html>
